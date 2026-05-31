@@ -21,6 +21,17 @@
     gtag('event', action, { event_category: category, event_label: label });
   }
 </script>
+<!-- Google Analytics GA4 — Thay G-XXXXXXXXXX bằng Measurement ID của bạn tại analytics.google.com -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-XXXXXXXXXX');
+  function trackEvent(action, category, label) {
+    if(typeof gtag!=='undefined') gtag('event', action, {event_category:category, event_label:label});
+  }
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -227,6 +238,47 @@ h2.section-title{font-family:'Playfair Display',serif;font-size:clamp(1.8rem,3.5
 .share-zalo{background:#0068ff;color:white}
 .share-ms{background:#0084ff;color:white}
 .share-btn svg{width:14px;height:14px;fill:currentColor;flex-shrink:0}
+
+
+/* ── STATS BAR ── */
+.stats-bar{
+  position:fixed;bottom:20px;right:20px;z-index:300;
+  background:var(--navy);color:white;
+  border-radius:14px;padding:12px 18px;
+  box-shadow:0 8px 32px rgba(10,22,40,0.35);
+  display:flex;gap:20px;align-items:center;
+  font-family:'DM Sans',sans-serif;
+  border:1px solid rgba(255,255,255,0.12);
+  backdrop-filter:blur(10px);
+  transition:opacity .3s;
+  cursor:default;
+}
+.stats-bar:hover{opacity:1!important}
+.stat-item{display:flex;flex-direction:column;align-items:center;gap:1px}
+.stat-item .s-num{
+  font-family:'Playfair Display',serif;
+  font-size:1.15rem;font-weight:900;color:white;line-height:1;
+}
+.stat-item .s-lbl{
+  font-size:.6rem;font-weight:600;letter-spacing:.08em;
+  text-transform:uppercase;color:rgba(255,255,255,0.45);
+}
+.stats-divider{width:1px;height:32px;background:rgba(255,255,255,0.12)}
+.stats-bar .s-dot{
+  width:7px;height:7px;border-radius:50%;
+  background:#22c55e;
+  box-shadow:0 0 6px #22c55e;
+  animation:pulse-dot 2s infinite;
+  flex-shrink:0;
+}
+@keyframes pulse-dot{
+  0%,100%{box-shadow:0 0 4px #22c55e}
+  50%{box-shadow:0 0 10px #22c55e,0 0 20px rgba(34,197,94,0.4)}
+}
+@media(max-width:600px){
+  .stats-bar{bottom:12px;right:12px;padding:10px 14px;gap:14px}
+  .stat-item .s-num{font-size:1rem}
+}
 
 /* ── ANIMATIONS ── */
 @keyframes fadeUp{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:translateY(0)}}
@@ -830,6 +882,89 @@ window.openReader = function(chNum) {
   }
 };
 
+
+// ── LIVE COUNTER (CountAPI) ──
+const NAMESPACE = 'daohuuhung-aibook-2026';
+
+function fmtNum(n) {
+  if (n >= 1000000) return (n/1000000).toFixed(1) + 'M';
+  if (n >= 1000) return (n/1000).toFixed(1) + 'K';
+  return String(n);
+}
+
+async function hitCounter(key) {
+  try {
+    const r = await fetch(`https://api.countapi.xyz/hit/${NAMESPACE}/${key}`);
+    const d = await r.json();
+    return d.value || 0;
+  } catch(e) { return null; }
+}
+
+async function getCounter(key) {
+  try {
+    const r = await fetch(`https://api.countapi.xyz/get/${NAMESPACE}/${key}`);
+    const d = await r.json();
+    return d.value || 0;
+  } catch(e) { return null; }
+}
+
+async function initCounters() {
+  // Hit page views counter on load
+  const visits = await hitCounter('page-visits');
+  if (visits !== null) document.getElementById('cnt-visits').textContent = fmtNum(visits);
+  else document.getElementById('cnt-visits').textContent = '–';
+
+  // Get readers & shares (read-only display, incremented on action)
+  const [readers, shares] = await Promise.all([
+    getCounter('book-reads'),
+    getCounter('book-shares')
+  ]);
+  if (readers !== null) document.getElementById('cnt-readers').textContent = fmtNum(readers);
+  else document.getElementById('cnt-readers').textContent = '–';
+  if (shares !== null) document.getElementById('cnt-shares').textContent = fmtNum(shares);
+  else document.getElementById('cnt-shares').textContent = '–';
+}
+
+// Call on page load
+initCounters();
+
+// Patch openReader to increment book-reads counter
+const _baseOpenReader = window.openReader || function(){};
+window.openReader = async function(chNum) {
+  _baseOpenReader(chNum);
+  const val = await hitCounter('book-reads');
+  if (val !== null) document.getElementById('cnt-readers').textContent = fmtNum(val);
+  if (typeof gtag !== 'undefined') trackEvent('open_chapter','book_read','chapter_'+chNum);
+};
+
+// Patch shareChapter to increment shares counter
+const _baseShareChapter = window.shareChapter || function(){};
+window.shareChapter = async function(platform, chNum) {
+  _baseShareChapter(platform, chNum);
+  const val = await hitCounter('book-shares');
+  if (val !== null) document.getElementById('cnt-shares').textContent = fmtNum(val);
+};
+
 </script>
+
+<!-- LIVE STATS BAR -->
+<div class="stats-bar" id="stats-bar" title="Thống kê truy cập trực tiếp">
+  <div class="s-dot"></div>
+  <div class="stat-item">
+    <span class="s-num" id="cnt-visits">...</span>
+    <span class="s-lbl t" data-vi="Lượt xem" data-en="Page Views" data-ja="ページビュー">Lượt xem</span>
+  </div>
+  <div class="stats-divider"></div>
+  <div class="stat-item">
+    <span class="s-num" id="cnt-readers">...</span>
+    <span class="s-lbl t" data-vi="Đọc sách" data-en="Book Reads" data-ja="読書">Đọc sách</span>
+  </div>
+  <div class="stats-divider"></div>
+  <div class="stat-item">
+    <span class="s-num" id="cnt-shares">...</span>
+    <span class="s-lbl t" data-vi="Chia sẻ" data-en="Shares" data-ja="シェア">Chia sẻ</span>
+  </div>
+</div>
+
 </body>
 </html>
